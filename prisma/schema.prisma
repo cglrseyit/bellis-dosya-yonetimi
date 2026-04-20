@@ -1,0 +1,161 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  USER
+}
+
+enum LogAction {
+  LOGIN
+  LOGOUT
+  FILE_UPLOAD
+  FILE_DELETE
+  FILE_DOWNLOAD
+  CATEGORY_CREATE
+  CATEGORY_DELETE
+  CATEGORY_UPDATE
+  USER_CREATE
+  USER_UPDATE
+  USER_DELETE
+  DEPARTMENT_CREATE
+  DEPARTMENT_UPDATE
+  DEPARTMENT_DELETE
+  BACKUP_CREATE
+  BACKUP_RESTORE
+  BACKUP_DELETE
+  PERMISSION_UPDATE
+}
+
+enum BackupType {
+  DATABASE
+  FILES
+  FULL
+}
+
+model User {
+  id           String           @id @default(uuid())
+  username     String           @unique
+  email        String           @unique
+  password     String
+  fullName     String
+  role         Role             @default(USER)
+  departmentId String?
+  department   Department?      @relation(fields: [departmentId], references: [id])
+  isActive     Boolean          @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  logs         Log[]
+  uploadedFiles File[]
+  permissions  UserPermission[]
+  backupsCreated Backup[]
+
+  @@map("users")
+}
+
+model Department {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  color       String?    @default("#6366f1")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  users       User[]
+  categories  Category[]
+
+  @@map("departments")
+}
+
+model Category {
+  id           String           @id @default(uuid())
+  name         String
+  description  String?
+  icon         String?          @default("folder")
+  departmentId String
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  parentId     String?
+  parent       Category?        @relation("CategoryChildren", fields: [parentId], references: [id])
+  children     Category[]       @relation("CategoryChildren")
+  files        File[]
+  permissions  UserPermission[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  logs         Log[]
+
+  @@map("categories")
+}
+
+model File {
+  id           String   @id @default(uuid())
+  originalName String
+  storedName   String   @unique
+  mimeType     String
+  size         Int
+  storagePath  String
+  description  String?
+  categoryId   String
+  category     Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  logs         Log[]
+
+  @@map("files")
+}
+
+model UserPermission {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  canRead    Boolean  @default(true)
+  canWrite   Boolean  @default(false)
+  canDelete  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, categoryId])
+  @@map("user_permissions")
+}
+
+model Log {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  action      LogAction
+  fileId      String?
+  file        File?     @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  details     String?
+  ipAddress   String
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  @@map("logs")
+}
+
+model Backup {
+  id          String     @id @default(uuid())
+  filename    String
+  type        BackupType @default(FULL)
+  size        Int        @default(0)
+  storagePath String
+  notes       String?
+  createdAt   DateTime   @default(now())
+  createdById String
+  createdBy   User       @relation(fields: [createdById], references: [id])
+
+  @@map("backups")
+}
